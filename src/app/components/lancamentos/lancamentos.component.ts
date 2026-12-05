@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../../services/data.service';
-import { Transacao, colorFor, fmtBRL } from '../../models';
+import { Transacao, fmtBRL, todayISO } from '../../models';
 import { EditModalComponent } from '../edit-modal/edit-modal.component';
 
 @Component({
@@ -13,10 +13,10 @@ import { EditModalComponent } from '../edit-modal/edit-modal.component';
     <div class="stack">
       <div class="filters">
         <div class="filter-field">
-          <label class="filter-label">Categoria</label>
-          <select class="filter-select" [(ngModel)]="categoryFilter">
-            <option value="Todas">Todas</option>
-            <option *ngFor="let c of data.categories()" [value]="c.name">{{ c.name }}</option>
+          <label class="filter-label">Mês</label>
+          <select class="filter-select" [(ngModel)]="monthFilter">
+            <option value="Todos">Todos</option>
+            <option *ngFor="let m of months()" [value]="m" [selected]="m === monthFilter">{{ monthName(m) }}</option>
           </select>
         </div>
         <div class="filter-field">
@@ -34,12 +34,12 @@ import { EditModalComponent } from '../edit-modal/edit-modal.component';
       </div>
 
       <div class="card" *ngIf="filtered().length > 0">
+        <div class="sum"><span>Total filtrado</span><span class="mono">{{ fmtBRL(total()) }}</span></div>
         <div class="tx-row" *ngFor="let t of filtered()">
-          <span class="dot" [style.background]="colorFor(t.category, data.categories())"></span>
           <div class="tx-info">
             <div class="tx-desc">{{ t.desc }}</div>
             <div class="tx-meta">
-              {{ formatDate(t.date) }} · {{ t.category }} · {{ t.card }}<ng-container *ngIf="t.installments > 1"> · {{ t.installments }}x</ng-container>
+              {{ formatDate(t.date) }} · {{ t.card }}<ng-container *ngIf="t.installments > 1"> · parcelado em {{ t.installments }}x</ng-container>
             </div>
           </div>
           <div class="tx-amount mono">{{ fmtBRL(t.amount) }}</div>
@@ -56,7 +56,6 @@ import { EditModalComponent } from '../edit-modal/edit-modal.component';
     <app-edit-modal
       *ngIf="editing() as tx"
       [tx]="tx"
-      [categories]="data.categories()"
       [cards]="data.cards()"
       (close)="editing.set(null)"
       (save)="onSave($event)"
@@ -75,7 +74,7 @@ import { EditModalComponent } from '../edit-modal/edit-modal.component';
     .empty { font-size: 14px; text-align: center; color: var(--ink-soft); padding: 32px 0; }
     .tx-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
     .tx-row:last-child { border-bottom: none; }
-    .dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+    .sum { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--ink); padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
     .tx-info { flex: 1; min-width: 0; }
     .tx-desc { font-size: 14px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tx-meta { font-size: 11px; color: var(--ink-soft); }
@@ -85,10 +84,9 @@ import { EditModalComponent } from '../edit-modal/edit-modal.component';
   `],
 })
 export class LancamentosComponent {
-  categoryFilter = 'Todas';
+  monthFilter = todayISO().slice(0, 7);
   cardFilter = 'Todos';
   editing = signal<Transacao | null>(null);
-  colorFor = colorFor;
   fmtBRL = fmtBRL;
 
   constructor(public data: DataService) {}
@@ -96,9 +94,22 @@ export class LancamentosComponent {
   filtered(): Transacao[] {
     return this.data
       .transactions()
-      .filter((t) => this.categoryFilter === 'Todas' || t.category === this.categoryFilter)
+      .filter((t) => this.monthFilter === 'Todos' || t.date.startsWith(this.monthFilter))
       .filter((t) => this.cardFilter === 'Todos' || t.card === this.cardFilter)
-      .sort((a, b) => b.createdAt - a.createdAt);
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+  }
+
+  months(): string[] {
+    const all = this.data.transactions().map((t) => t.date.slice(0, 7));
+    return [...new Set([todayISO().slice(0, 7), ...all])].sort();
+  }
+
+  total(): number {
+    return this.filtered().reduce((s, t) => s + t.amount, 0);
+  }
+
+  monthName(month: string): string {
+    return new Date(month + '-01T00:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   }
 
   formatDate(iso: string): string {

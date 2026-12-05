@@ -1,8 +1,8 @@
-import { Component, effect } from '@angular/core';
+import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../../services/data.service';
-import { colorFor, todayISO } from '../../models';
+import { addMonths, fmtBRL, splitAmount, todayISO } from '../../models';
 
 @Component({
   selector: 'app-lancar',
@@ -11,7 +11,7 @@ import { colorFor, todayISO } from '../../models';
   template: `
     <div class="stack">
       <div class="card">
-        <label class="label">Valor</label>
+        <label class="label">Valor total</label>
         <div class="amount-row">
           <span class="prefix">R$</span>
           <input
@@ -30,26 +30,6 @@ import { colorFor, todayISO } from '../../models';
           placeholder="ex: roupa infantil, ifood, gasolina…"
           [(ngModel)]="desc"
         />
-      </div>
-
-      <div class="card">
-        <label class="label">Categoria</label>
-        <div class="chips" *ngIf="data.categories().length; else noCats">
-          <button
-            *ngFor="let c of data.categories()"
-            class="chip"
-            [class.active]="category === c.name"
-            [style.background]="category === c.name ? colorFor(c.name, data.categories()) : 'transparent'"
-            [style.borderColor]="category === c.name ? colorFor(c.name, data.categories()) : 'var(--rule)'"
-            [style.color]="category === c.name ? 'var(--paper-raised)' : 'var(--ink-soft)'"
-            (click)="category = c.name"
-          >
-            {{ c.name }}
-          </button>
-        </div>
-        <ng-template #noCats>
-          <p class="hint">Você ainda não criou categorias. Vá na aba "Categorias" e crie a primeira.</p>
-        </ng-template>
       </div>
 
       <div class="card">
@@ -80,17 +60,19 @@ import { colorFor, todayISO } from '../../models';
       </div>
 
       <div class="card two-col">
-        <div>
+        <div *ngIf="card !== 'Pix'">
           <label class="label">Parcelas</label>
-          <input class="line-input" type="number" min="1" [(ngModel)]="installments" />
+          <input class="line-input" type="number" min="1" max="48" [(ngModel)]="installments" />
         </div>
         <div>
-          <label class="label">Data</label>
+          <label class="label">{{ parcels() > 1 ? 'Data da 1ª parcela' : 'Data' }}</label>
           <input class="line-input" type="date" [(ngModel)]="date" />
         </div>
       </div>
 
-      <button class="submit" [disabled]="!isValid()" (click)="submit()">
+      <p class="hint" *ngIf="parcels() > 1 && isValid()">{{ preview() }}</p>
+
+      <button class="submit" [disabled]="!isValid() || saving" (click)="submit()">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         Lançar gasto
       </button>
@@ -129,34 +111,50 @@ import { colorFor, todayISO } from '../../models';
 export class LancarComponent {
   amountStr = '';
   desc = '';
-  category = '';
   card = 'Pix';
   installments = 1;
   date = todayISO();
+  saving = false;
 
-  colorFor = colorFor;
+  constructor(public data: DataService) {}
 
-  constructor(public data: DataService) {
-    effect(() => {
-      const cats = data.categories();
-      if (!this.category && cats.length) this.category = cats[0].name;
-    });
+  private amount(): number {
+    return Number(this.amountStr.replace(',', '.'));
+  }
+
+  parcels(): number {
+    if (this.card === 'Pix') return 1;
+    return Math.min(48, Math.max(1, Math.floor(Number(this.installments) || 1)));
+  }
+
+  preview(): string {
+    const n = this.parcels();
+    const values = splitAmount(this.amount(), n);
+    const fmtDate = (iso: string) => iso.split('-').reverse().join('/');
+    const first = values[0] !== values[1] ? ` (1ª de ${fmtBRL(values[0])})` : '';
+    return `${n}x de ${fmtBRL(values[1])}${first}, de ${fmtDate(this.date)} a ${fmtDate(addMonths(this.date, n - 1))}`;
   }
 
   isValid(): boolean {
-    return Number(this.amountStr.replace(',', '.')) > 0 && !!this.desc.trim() && !!this.category && !!this.card;
+    return this.amount() > 0 && !!this.desc.trim() && !!this.card && !!this.date;
   }
 
-  submit(): void {
-    if (!this.isValid()) return;
-    this.data.addTransaction({
-      amount: Number(this.amountStr.replace(',', '.')),
+  async submit(): Promise<void> {
+    if (!this.isValid() || this.saving) return;
+    this.saving = true;
+    const ok = await this.data.addTransaction({
+      amount: this.amount(),
       desc: this.desc.trim(),
-      category: this.category,
+      category: '',
       card: this.card,
-      installments: Number(this.installments) || 1,
+      installments: this.parcels(),
       date: this.date,
     });
+    this.saving = false;
+    if (!ok) {
+      alert('Não foi possível salvar. Tente de novo.');
+      return;
+    }
     this.amountStr = '';
     this.desc = '';
     this.installments = 1;

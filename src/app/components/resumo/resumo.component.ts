@@ -9,66 +9,10 @@ import { colorFor, fmtBRL } from '../../models';
   imports: [CommonModule],
   template: `
     <div class="stack">
-      <!-- CARTEIRA -->
-      <div class="card dark-card">
-        <div class="section-header">
-          <span class="section-title light">Carteira</span>
-          <div class="header-actions">
-            <button class="icon-btn-light" (click)="walletHidden.set(!walletHidden())" [title]="walletHidden() ? 'Mostrar valores' : 'Esconder valores'">
-              <svg *ngIf="!walletHidden()" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#C9C4B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              <svg *ngIf="walletHidden()" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#C9C4B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 11s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
-            </button>
-            <button class="icon-btn-light" (click)="walletCollapsed.set(!walletCollapsed())">
-              <svg [style.transform]="walletCollapsed() ? 'rotate(-90deg)' : 'rotate(0)'" style="transition: transform .15s" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#C9C4B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <ng-container *ngIf="!walletCollapsed()">
-          <div class="sub-block">
-            <div class="balance-top">
-              <div class="label light">Saldo da carteira</div>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#C9C4B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1"/>
-                <path d="M21 12H16a2 2 0 0 0 0 4h5v-4Z"/>
-              </svg>
-            </div>
-            <div class="balance" [style.color]="data.saldo() >= 0 ? '#8FD1B5' : '#E39C93'">
-              {{ walletHidden() ? '••••••' : fmtBRL(data.saldo()) }}
-            </div>
-            <div class="balance-row">
-              <span class="light">Receita total</span>
-              <span class="mono strong-light">{{ walletHidden() ? '••••' : fmtBRL(data.totalReceita()) }}</span>
-            </div>
-            <div class="balance-row">
-              <span class="light">Gasto à vista/pix</span>
-              <span class="mono strong-light">{{ walletHidden() ? '••••' : fmtBRL(data.gastoImediato()) }}</span>
-            </div>
-          </div>
-
-          <div class="sub-block bordered">
-            <div class="balance-top">
-              <div class="label light">Crédito disponível</div>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#C9C4B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/></svg>
-            </div>
-            <div class="balance" style="color: #8FD1B5">{{ walletHidden() ? '••••••' : fmtBRL(data.creditoDisponivel()) }}</div>
-            <div class="balance-row">
-              <span class="light">Limite total</span>
-              <span class="mono strong-light">{{ walletHidden() ? '••••' : fmtBRL(data.limiteTotalCartoes()) }}</span>
-            </div>
-            <div class="balance-row">
-              <span class="light">Usado no cartão</span>
-              <span class="mono strong-light">{{ walletHidden() ? '••••' : fmtBRL(data.gastoTotalCartoes()) }}</span>
-            </div>
-            <p class="note">Compras no cartão de crédito não descontam o saldo da carteira — só esse limite aqui.</p>
-          </div>
-        </ng-container>
-      </div>
-
       <!-- GASTO POR CARTAO -->
-      <div class="card">
+      <div class="group">
         <div class="section-header">
-          <span class="section-title">Gasto por cartão</span>
+          <span class="section-title">Fatura atual · {{ monthName(0) }}</span>
           <div class="header-actions">
             <button class="icon-btn" (click)="cardHidden.set(!cardHidden())" [title]="cardHidden() ? 'Mostrar valores' : 'Esconder valores'">
               <svg *ngIf="!cardHidden()" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--ink-soft)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -80,93 +24,58 @@ import { colorFor, fmtBRL } from '../../models';
           </div>
         </div>
         <div class="detail-list" *ngIf="!cardCollapsed()">
-          <div *ngFor="let c of data.byCard()">
+          <div class="card bank" *ngFor="let c of data.byCard()" [style.borderLeftColor]="colorFor(c.name, data.cards())">
             <div class="dotted">
               <span class="mono">
                 {{ c.name }}
                 <span class="due" *ngIf="c.dueDay">· vence dia {{ c.dueDay }}</span>
               </span>
               <span class="dots"></span>
-              <span class="mono">{{ cardHidden() ? '••••' : fmtBRL(c.total) }}</span>
+              <span class="mono">{{ cardHidden() ? '••••' : fmtBRL(invoice(c.name, 0)) }}</span>
             </div>
             <ng-container *ngIf="c.limit > 0">
               <div class="progress">
-                <div class="progress-fill" [style.width.%]="pct(c.total, c.limit)" [style.background]="'var(--good)'"></div>
+                <div class="progress-fill" [style.width.%]="pct(openTotal(c.name), c.limit)" [style.background]="colorFor(c.name, data.cards())"></div>
               </div>
-              <div class="progress-note" [style.color]="c.total > c.limit ? 'var(--stamp)' : 'var(--ink-soft)'">
-                disponível: {{ cardHidden() ? '••••' : fmtBRL(availLimit(c.total, c.limit)) }}
+              <div class="progress-note" [style.color]="openTotal(c.name) > c.limit ? 'var(--stamp)' : 'var(--ink-soft)'">
+                disponível: {{ cardHidden() ? '••••' : fmtBRL(availLimit(openTotal(c.name), c.limit)) }}
               </div>
             </ng-container>
+            <button class="next-btn" (click)="toggleNext(c.name)">
+              {{ openNext() === c.name ? 'Ocultar próxima fatura' : 'Ver próxima fatura' }}
+            </button>
+            <div class="next-box" *ngIf="openNext() === c.name">
+              <div class="dotted">
+                <span class="mono strong">{{ monthName(1) }}</span>
+                <span class="dots"></span>
+                <span class="mono strong">{{ cardHidden() ? '••••' : fmtBRL(invoice(c.name, 1)) }}</span>
+              </div>
+              <div class="next-item" *ngFor="let t of items(c.name, 1)">
+                <span>{{ t.desc }}</span>
+                <span class="mono">{{ cardHidden() ? '••••' : fmtBRL(t.amount) }}</span>
+              </div>
+              <p class="next-empty" *ngIf="!items(c.name, 1).length">Nada lançado para o próximo mês.</p>
+            </div>
           </div>
           <p class="empty" *ngIf="!data.byCard().length">Nenhum cartão cadastrado ainda.</p>
         </div>
       </div>
 
-      <!-- DETALHE POR CATEGORIA -->
       <div class="card">
-        <div class="section-header">
-          <span class="section-title">Detalhe por categoria</span>
-          <div class="header-actions">
-            <button class="icon-btn" (click)="categoryHidden.set(!categoryHidden())" [title]="categoryHidden() ? 'Mostrar valores' : 'Esconder valores'">
-              <svg *ngIf="!categoryHidden()" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--ink-soft)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              <svg *ngIf="categoryHidden()" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--ink-soft)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 11s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
-            </button>
-            <button class="icon-btn" (click)="categoryCollapsed.set(!categoryCollapsed())">
-              <svg [style.transform]="categoryCollapsed() ? 'rotate(-90deg)' : 'rotate(0)'" style="transition: transform .15s" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--ink-soft)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-          </div>
+        <div class="dotted total">
+          <span class="mono strong">TOTAL DAS FATURAS</span>
+          <span class="dots"></span>
+          <span class="mono strong">{{ cardHidden() ? '••••' : fmtBRL(totalInvoices()) }}</span>
         </div>
-
-        <ng-container *ngIf="!categoryCollapsed()">
-          <ng-container *ngIf="chartData().length; else emptyChart">
-            <div class="bars">
-              <div class="bar-col" *ngFor="let c of chartData()">
-                <div class="bar-track">
-                  <div class="bar-fill" [style.height.%]="barHeight(c.total)" [style.background]="colorFor(c.name, data.categories())"></div>
-                </div>
-                <div class="bar-label">{{ c.name }}</div>
-                <div class="bar-value mono">{{ categoryHidden() ? '••••' : fmtBRL(c.total) }}</div>
-              </div>
-            </div>
-          </ng-container>
-          <ng-template #emptyChart>
-            <p class="empty">Nenhum lançamento ainda.</p>
-          </ng-template>
-
-          <div class="detail-list" style="margin-top: 16px">
-            <div *ngFor="let c of byCategorySorted()">
-              <div class="dotted">
-                <span class="mono">{{ c.name }}</span>
-                <span class="dots"></span>
-                <span class="mono">{{ categoryHidden() ? '••••' : fmtBRL(c.total) }}</span>
-              </div>
-              <ng-container *ngIf="c.budget > 0">
-                <div class="progress">
-                  <div class="progress-fill" [style.width.%]="pct(c.total, c.budget)" [style.background]="c.total > c.budget ? 'var(--stamp)' : colorFor(c.name, data.categories())"></div>
-                </div>
-                <div class="progress-note" [style.color]="c.total > c.budget ? 'var(--stamp)' : 'var(--ink-soft)'">
-                  {{ c.total > c.budget ? ('estourou o limite de ' + fmtBRL(c.budget)) : ('restam ' + fmtBRL(c.budget - c.total) + ' de ' + fmtBRL(c.budget)) }}
-                </div>
-              </ng-container>
-            </div>
-            <p class="empty" *ngIf="!data.byCategory().length">Nenhuma categoria cadastrada ainda.</p>
-          </div>
-          <div class="perforation"></div>
-          <div class="dotted total">
-            <span class="mono strong">TOTAL GASTO</span>
-            <span class="dots"></span>
-            <span class="mono strong">{{ categoryHidden() ? '••••' : fmtBRL(data.totalGasto()) }}</span>
-          </div>
-        </ng-container>
+        <p class="empty small">Soma das faturas atuais de todos os cartões.</p>
       </div>
+
+      <button class="export-btn" (click)="exportCsv()">Exportar planilha (CSV)</button>
     </div>
   `,
   styles: [`
     .stack { display: flex; flex-direction: column; gap: 16px; }
     .card { background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; }
-    .dark-card { background: var(--ink); }
-    .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
-
     .section-header { display: flex; align-items: center; justify-content: space-between; }
     .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; color: var(--ink-soft); }
     .header-actions { display: flex; align-items: center; gap: 10px; }
@@ -189,17 +98,16 @@ import { colorFor, fmtBRL } from '../../models';
 
     .due { color: var(--ink-soft); font-weight: 400; font-size: 11px; }
 
-    .bars {
-      display: flex; align-items: flex-end; gap: 10px; height: 160px;
-      overflow-x: auto; overflow-y: hidden; padding-top: 8px; margin-top: 10px;
-    }
-    .bar-col { display: flex; flex-direction: column; align-items: center; flex: 0 0 56px; height: 100%; justify-content: flex-end; }
-    .bar-track { flex: 1; width: 24px; display: flex; align-items: flex-end; }
-    .bar-fill { width: 100%; border-radius: 4px 4px 0 0; min-height: 2px; }
-    .bar-label { font-size: 10px; color: var(--ink-soft); margin-top: 6px; text-align: center; max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .bar-value { font-size: 10px; color: var(--ink); margin-top: 2px; }
     .empty { font-size: 14px; text-align: center; color: var(--ink-soft); padding: 24px 0; }
 
+    .empty.small { font-size: 11px; padding: 8px 0 0; margin: 0; }
+    .next-btn { font-size: 12px; font-weight: 600; color: var(--stamp); text-decoration: underline; padding: 6px 0 0; }
+    .next-box { margin-top: 8px; padding: 10px; border: 1px dashed var(--rule); border-radius: 8px; }
+    .next-item { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-soft); margin-top: 6px; }
+    .next-empty { font-size: 12px; color: var(--ink-soft); margin: 6px 0 0; }
+    .export-btn { width: 100%; padding: 14px; border-radius: 10px; font-weight: 600; background: var(--stamp); color: var(--paper-raised); }
+    .group .section-header { padding: 0 4px; }
+    .card.bank { border-left: 6px solid; box-shadow: 0 2px 6px rgba(42, 38, 34, .08); }
     .detail-list { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
     .dotted { display: flex; align-items: baseline; gap: 8px; }
     .dotted .mono { color: var(--ink); font-weight: 500; }
@@ -208,39 +116,106 @@ import { colorFor, fmtBRL } from '../../models';
     .progress { height: 6px; border-radius: 999px; overflow: hidden; background: var(--rule); margin-top: 6px; }
     .progress-fill { height: 100%; border-radius: 999px; }
     .progress-note { font-size: 11px; margin-top: 2px; }
-    .perforation {
-      height: 10px; margin: 10px 0;
-      background-image: radial-gradient(circle, var(--paper) 2.2px, transparent 2.3px);
-      background-size: 14px 14px; background-position: center;
-    }
   `],
 })
 export class ResumoComponent {
   fmtBRL = fmtBRL;
   colorFor = colorFor;
 
-  walletHidden = signal(false);
-  walletCollapsed = signal(false);
   cardHidden = signal(false);
   cardCollapsed = signal(false);
-  categoryHidden = signal(false);
-  categoryCollapsed = signal(false);
+  openNext = signal<string | null>(null);
 
   constructor(public data: DataService) {}
 
-  chartData() {
-    return this.data.byCategory()
-      .filter((c) => c.total > 0)
-      .sort((a, b) => b.total - a.total);
+  // Mês no formato yyyy-mm, no horário local. offset 0 = atual, 1 = próximo.
+  private month(offset: number): string {
+    const now = new Date();
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   }
 
-  byCategorySorted() {
-    return [...this.data.byCategory()].sort((a, b) => b.total - a.total);
+  monthName(offset: number): string {
+    return new Date(this.month(offset) + '-01T00:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   }
 
-  barHeight(total: number): number {
-    const max = Math.max(...this.chartData().map((c) => c.total), 1);
-    return Math.max(4, (total / max) * 100);
+  items(card: string, offset: number) {
+    const month = this.month(offset);
+    return this.data.transactions().filter((t) => t.card === card && t.date.startsWith(month));
+  }
+
+  invoice(card: string, offset: number): number {
+    return this.items(card, offset).reduce((s, t) => s + t.amount, 0);
+  }
+
+  // Ocupa o limite: fatura atual + parcelas futuras (meses anteriores são considerados pagos).
+  openTotal(card: string): number {
+    const month = this.month(0);
+    return this.data.transactions()
+      .filter((t) => t.card === card && t.date.slice(0, 7) >= month)
+      .reduce((s, t) => s + t.amount, 0);
+  }
+
+  totalInvoices(): number {
+    return this.data.byCard().reduce((s, c) => s + this.invoice(c.name, 0), 0);
+  }
+
+  toggleNext(card: string): void {
+    this.openNext.set(this.openNext() === card ? null : card);
+  }
+
+  // Um bloco por cartão (ou Pix) e por mês, com cada gasto e o total.
+  private invoiceDetails(money: (n: number) => string, text: (v: string) => string): string[][] {
+    const groups = new Map<string, ReturnType<DataService['transactions']>>();
+    const sorted = [...this.data.transactions()].sort(
+      (a, b) => a.card.localeCompare(b.card) || a.date.localeCompare(b.date)
+    );
+    for (const t of sorted) {
+      const key = `${t.card}|${t.date.slice(0, 7)}`;
+      groups.set(key, [...(groups.get(key) ?? []), t]);
+    }
+    return [...groups.values()].flatMap((list) => {
+      const month = new Date(list[0].date.slice(0, 7) + '-01T00:00:00')
+        .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      const title = list[0].card === 'Pix' ? `Pix - ${month}` : `${list[0].card} - fatura de ${month}`;
+      return [
+        [],
+        [text(title)],
+        ['Data', 'Descrição', 'Valor'],
+        ...list.map((t) => [t.date.split('-').reverse().join('/'), text(t.desc), money(t.amount)]),
+        ['', 'TOTAL', money(list.reduce((sum, t) => sum + t.amount, 0))],
+      ];
+    });
+  }
+
+  // CSV no padrão do Excel em português: separador ";" e vírgula decimal.
+  exportCsv(): void {
+    const money = (n: number) => n.toFixed(2).replace('.', ',');
+    // Aspas protegem o separador; o apóstrofo impede que um texto vire fórmula.
+    const text = (v: string) => `"${(/^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
+    const cards = this.data.byCard();
+    const rows: string[][] = [
+      ['RESUMO POR CARTÃO'],
+      ['Cartão', 'Vencimento (dia)', 'Limite', `Fatura ${this.monthName(0)}`, `Fatura ${this.monthName(1)}`, 'Disponível'],
+      ...cards.map((c) => [
+        text(c.name),
+        String(c.dueDay ?? ''),
+        money(c.limit),
+        money(this.invoice(c.name, 0)),
+        money(this.invoice(c.name, 1)),
+        money(this.availLimit(this.openTotal(c.name), c.limit)),
+      ]),
+      [],
+      ['DETALHAMENTO DAS FATURAS'],
+      ...this.invoiceDetails(money, text),
+    ];
+    const csv = '\uFEFF' + rows.map((r) => r.join(';')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `resumo-contas-${this.month(0)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   pct(value: number, max: number): number {
