@@ -53,3 +53,16 @@ export function uid(): string {
 export function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
+// Soma meses a uma data yyyy-mm-dd. Se o dia não existir no mês (ex: 31/02), usa o último dia.
+export function addMonths(iso: string, months: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
+// Divide o total em parcelas; os centavos que sobram vão para a primeira.
+export function splitAmount(total: number, parts: number): number[] {
+  const cents = Math.round(total * 100);
+  const base = Math.floor(cents / parts);
+  return Array.from({ length: parts }, (_, i) => (i === 0 ? cents - base * (parts - 1) : base) / 100);
+}

@@ -1,8 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Transacao, colorFor } from '../../models';
-import { Categoria, Cartao } from '../../models';
+import { Transacao, Cartao } from '../../models';
 
 @Component({
   selector: 'app-edit-modal',
@@ -20,16 +19,6 @@ import { Categoria, Cartao } from '../../models';
         <div class="stack">
           <input class="line-input" [(ngModel)]="form.desc" />
           <input class="amount-input" inputmode="decimal" [ngModel]="form.amount" (ngModelChange)="form.amount = toNum($event)" />
-          <div class="chips">
-            <button
-              *ngFor="let c of categories"
-              class="chip"
-              [style.background]="form.category === c.name ? colorFor(c.name, categories) : 'transparent'"
-              [style.borderColor]="form.category === c.name ? colorFor(c.name, categories) : 'var(--rule)'"
-              [style.color]="form.category === c.name ? 'var(--paper-raised)' : 'var(--ink-soft)'"
-              (click)="form.category = c.name"
-            >{{ c.name }}</button>
-          </div>
           <div class="chips">
             <button
               class="chip"
@@ -72,13 +61,11 @@ export class EditModalComponent {
   @Input() set tx(value: Transacao) {
     this.form = { ...value };
   }
-  @Input() categories: Categoria[] = [];
   @Input() cards: Cartao[] = [];
   @Output() close = new EventEmitter<void>();
   @Output() save = new EventEmitter<Transacao>();
 
   form!: Transacao;
-  colorFor = colorFor;
 
   toNum(v: string): number {
     return Number(String(v).replace(',', '.')) || 0;

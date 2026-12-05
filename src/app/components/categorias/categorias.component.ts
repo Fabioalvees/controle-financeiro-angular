@@ -2,7 +2,6 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../../services/data.service';
-import { colorFor, fmtBRL, todayISO } from '../../models';
 
 @Component({
   selector: 'app-categorias',
@@ -10,53 +9,6 @@ import { colorFor, fmtBRL, todayISO } from '../../models';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="stack">
-      <div class="card">
-        <div class="label">Receitas</div>
-        <div class="row" *ngFor="let r of data.incomes()">
-          <span class="dot" style="background: var(--good)"></span>
-          <span class="name">{{ r.desc }}</span>
-          <span class="income-val mono">+ {{ fmtBRL(r.amount) }}</span>
-          <button class="trash" (click)="data.deleteIncome(r.id)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>
-          </button>
-        </div>
-        <p class="empty" *ngIf="!data.incomes().length">Nenhuma receita registrada ainda.</p>
-        <div class="new-row">
-          <input class="line-input" [(ngModel)]="newIncomeDesc" placeholder="descrição (salário, pix recebido…)" />
-          <input class="line-input small" inputmode="decimal" [(ngModel)]="newIncomeAmount" placeholder="valor" />
-          <button class="add-btn" (click)="addIncome()">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="label">Categorias e limites</div>
-        <div class="row" *ngFor="let c of data.categories()">
-          <span class="dot" [style.background]="colorFor(c.name, data.categories())"></span>
-          <span class="name">{{ c.name }}</span>
-          <span class="prefix">R$</span>
-          <input
-            class="num-input"
-            inputmode="decimal"
-            [ngModel]="c.budget || ''"
-            (ngModelChange)="data.updateCategoryBudget(c.name, toNum($event))"
-            placeholder="0"
-          />
-          <button class="trash" (click)="removeCategory(c.name)">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>
-          </button>
-        </div>
-        <p class="empty" *ngIf="!data.categories().length">Nenhuma categoria ainda — crie a primeira abaixo.</p>
-        <div class="new-row">
-          <input class="line-input" [(ngModel)]="newCat" placeholder="nova categoria" />
-          <input class="line-input small" inputmode="decimal" [(ngModel)]="newCatBudget" placeholder="limite" />
-          <button class="add-btn" (click)="addCategory()">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
-        </div>
-      </div>
-
       <div class="card">
         <div class="label">Cartões de crédito</div>
         <p class="sublabel">Pix é sempre uma opção fixa pra pagamento e não precisa ser cadastrado aqui.</p>
@@ -105,7 +57,6 @@ import { colorFor, fmtBRL, todayISO } from '../../models';
     .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin-bottom: 8px; }
     .sublabel { font-size: 12px; color: var(--ink-soft); margin: 0 0 12px; line-height: 1.4; }
     .row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--rule); }
-    .dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
     .card-icon { flex-shrink: 0; }
     .name { flex: 1; font-size: 14px; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .prefix { font-size: 12px; color: var(--ink-soft); flex-shrink: 0; }
@@ -116,7 +67,6 @@ import { colorFor, fmtBRL, todayISO } from '../../models';
     .num-input.tiny { width: 30px; }
     .trash { color: var(--ink-soft); flex-shrink: 0; }
     .empty { font-size: 13px; color: var(--ink-soft); padding: 8px 0; }
-    .income-val { color: var(--good); font-size: 13px; flex-shrink: 0; margin-right: 4px; }
     .new-row { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; margin-bottom: 4px; }
     .line-input {
       flex: 1; min-width: 0; background: transparent; border: none; border-bottom: 1px solid var(--rule);
@@ -131,25 +81,11 @@ import { colorFor, fmtBRL, todayISO } from '../../models';
   `],
 })
 export class CategoriasComponent {
-  colorFor = colorFor;
-  fmtBRL = fmtBRL;
-  newCat = '';
-  newCatBudget = '';
   newCard = '';
   newCardLimit = '';
   newCardDueDay = '';
-  newIncomeDesc = '';
-  newIncomeAmount = '';
 
   constructor(public data: DataService) {}
-
-  addIncome(): void {
-    const amount = this.toNum(this.newIncomeAmount);
-    if (!this.newIncomeDesc.trim() || !(amount > 0)) return;
-    this.data.addIncome(this.newIncomeDesc, amount, todayISO());
-    this.newIncomeDesc = '';
-    this.newIncomeAmount = '';
-  }
 
   toNum(v: string): number {
     return Number(String(v).replace(',', '.')) || 0;
@@ -157,18 +93,6 @@ export class CategoriasComponent {
   toIntOrNull(v: string): number | null {
     const n = parseInt(String(v), 10);
     return Number.isFinite(n) && n >= 1 && n <= 31 ? n : null;
-  }
-
-  addCategory(): void {
-    if (!this.newCat.trim()) return;
-    this.data.addCategory(this.newCat, this.toNum(this.newCatBudget));
-    this.newCat = '';
-    this.newCatBudget = '';
-  }
-
-  removeCategory(name: string): void {
-    if (this.data.isCategoryInUse(name) && !confirm(`"${name}" tem lançamentos. Remover mesmo assim?`)) return;
-    this.data.removeCategory(name);
   }
 
   addCard(): void {

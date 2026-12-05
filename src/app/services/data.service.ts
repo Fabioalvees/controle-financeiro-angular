@@ -1,6 +1,6 @@
 import { Injectable, computed, effect, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
-import { Cartao, Categoria, Renda, Transacao, PIX } from '../models';
+import { Cartao, Categoria, Renda, Transacao, PIX, addMonths, splitAmount } from '../models';
 
 function mapTx(row: any): Transacao {
   return {
@@ -132,22 +132,26 @@ export class DataService {
   }
 
   // ---- transactions ----
-  async addTransaction(tx: Omit<Transacao, 'id' | 'createdAt'>): Promise<void> {
-    const { data, error } = await this.db
-      .from('transactions')
-      .insert({
-        user_id: this.uid,
-        description: tx.desc,
-        amount: tx.amount,
-        category: tx.category,
-        card: tx.card,
-        installments: tx.installments,
-        tx_date: tx.date,
-      })
-      .select()
-      .single();
-    if (error || !data) return console.error(error);
-    this.transactions.update((prev) => [mapTx(data) as any, ...prev]);
+  // Compra parcelada vira um lançamento por mês. tx.amount é o valor TOTAL da compra.
+  async addTransaction(tx: Omit<Transacao, 'id' | 'createdAt'>): Promise<boolean> {
+    const n = tx.card === PIX ? 1 : Math.max(1, Math.floor(tx.installments));
+    const rows = splitAmount(tx.amount, n).map((amount, i) => ({
+      user_id: this.uid,
+      description: n > 1 ? `${tx.desc} (${i + 1}/${n})` : tx.desc,
+      amount,
+      category: tx.category,
+      card: tx.card,
+      installments: n,
+      tx_date: addMonths(tx.date, i),
+    }));
+    // Um único insert: ou grava todas as parcelas, ou nenhuma.
+    const { data, error } = await this.db.from('transactions').insert(rows).select();
+    if (error || !data) {
+      console.error(error);
+      return false;
+    }
+    this.transactions.update((prev) => [...(data.map(mapTx) as any[]), ...prev]);
+    return true;
   }
 
   async updateTransaction(tx: Transacao & { id: string }): Promise<void> {
