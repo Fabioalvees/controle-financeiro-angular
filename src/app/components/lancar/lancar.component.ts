@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../../services/data.service';
-import { addMonths, fmtBRL, splitAmount, todayISO } from '../../models';
+import { CATEGORIAS_CONTA, CONTA, CategoriaConta, addMonths, currentMonth, fmtBRL, labelConta, monthLabel, splitAmount, todayISO } from '../../models';
 
 @Component({
   selector: 'app-lancar',
@@ -11,7 +11,7 @@ import { addMonths, fmtBRL, splitAmount, todayISO } from '../../models';
   template: `
     <div class="stack">
       <div class="card">
-        <label class="label">Valor total</label>
+        <label class="label">{{ card === CONTA ? 'Valor da conta' : 'Valor total' }}</label>
         <div class="amount-row">
           <span class="prefix">R$</span>
           <input
@@ -24,7 +24,7 @@ import { addMonths, fmtBRL, splitAmount, todayISO } from '../../models';
       </div>
 
       <div class="card">
-        <label class="label">Descrição</label>
+        <label class="label">{{ card === CONTA ? 'Descrição (opcional)' : 'Descrição' }}</label>
         <input
           class="line-input"
           placeholder="ex: roupa infantil, ifood, gasolina…"
@@ -56,10 +56,45 @@ import { addMonths, fmtBRL, splitAmount, todayISO } from '../../models';
           >
             {{ c.name }}
           </button>
+          <button
+            class="chip"
+            [style.background]="card === CONTA ? 'var(--stamp)' : 'transparent'"
+            [style.borderColor]="card === CONTA ? 'var(--stamp)' : 'var(--rule)'"
+            [style.color]="card === CONTA ? 'var(--paper-raised)' : 'var(--ink-soft)'"
+            (click)="card = CONTA"
+          >
+            Conta do mês
+          </button>
+        </div>
+        <p class="hint" *ngIf="card === CONTA">Água, luz, investimentos… pagos no fim do mês, junto com as faturas.</p>
+      </div>
+
+      <div class="card" *ngIf="card === CONTA">
+        <label class="label">Tipo de conta</label>
+        <div class="chips">
+          <button
+            *ngFor="let c of tipos"
+            class="chip"
+            [style.background]="contaCat === c.id ? 'var(--ink)' : 'transparent'"
+            [style.borderColor]="contaCat === c.id ? 'var(--ink)' : 'var(--rule)'"
+            [style.color]="contaCat === c.id ? 'var(--paper-raised)' : 'var(--ink-soft)'"
+            (click)="contaCat = c.id"
+          >{{ c.label }}</button>
         </div>
       </div>
 
-      <div class="card two-col">
+      <div class="card two-col" *ngIf="card === CONTA">
+        <div>
+          <label class="label">Mês</label>
+          <input class="line-input" type="month" [(ngModel)]="contaMonth" />
+        </div>
+        <div>
+          <label class="label">Repetir por (meses)</label>
+          <input class="line-input" type="number" min="1" max="60" [(ngModel)]="contaRepeat" />
+        </div>
+      </div>
+
+      <div class="card two-col" *ngIf="card !== CONTA">
         <div *ngIf="card !== 'Pix'">
           <label class="label">Parcelas</label>
           <input class="line-input" type="number" min="1" max="48" [(ngModel)]="installments" />
@@ -70,11 +105,11 @@ import { addMonths, fmtBRL, splitAmount, todayISO } from '../../models';
         </div>
       </div>
 
-      <p class="hint" *ngIf="parcels() > 1 && isValid()">{{ preview() }}</p>
+      <p class="hint" *ngIf="isValid()">{{ info() }}</p>
 
       <button class="submit" [disabled]="!isValid() || saving" (click)="submit()">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-        Lançar gasto
+        {{ card === CONTA ? 'Lançar conta do mês' : 'Lançar gasto' }}
       </button>
     </div>
   `,
@@ -115,6 +150,11 @@ export class LancarComponent {
   installments = 1;
   date = todayISO();
   saving = false;
+  CONTA = CONTA;
+  tipos = CATEGORIAS_CONTA;
+  contaCat: CategoriaConta = 'agua';
+  contaMonth = currentMonth();
+  contaRepeat = 1;
 
   constructor(public data: DataService) {}
 
@@ -135,14 +175,39 @@ export class LancarComponent {
     return `${n}x de ${fmtBRL(values[1])}${first}, de ${fmtDate(this.date)} a ${fmtDate(addMonths(this.date, n - 1))}`;
   }
 
+  // Explica onde o gasto vai cair: no saldo (Pix) ou em qual fatura.
+  info(): string {
+    if (this.card === CONTA) {
+      const n = Math.max(1, Math.floor(Number(this.contaRepeat) || 1));
+      return `${this.desc.trim() || labelConta(this.contaCat)}: ${fmtBRL(this.amount())} em ${monthLabel(this.contaMonth)}${n === 2 ? ' e no mês seguinte' : n > 2 ? ` e nos próximos ${n - 1} meses` : ''}. Entra no total de despesas do mês.`;
+    }
+    if (this.card === 'Pix') {
+      return this.data.saldo() === null
+        ? 'Pix desconta do saldo da carteira. Defina o saldo na aba Carteira.'
+        : `Pix: desconta ${fmtBRL(this.amount())} do saldo da carteira.`;
+    }
+    const n = this.parcels();
+    const due = monthLabel(this.data.dueMonthFor(this.card, this.date));
+    return n > 1 ? `Primeira parcela na fatura de ${due}. ${this.preview()}` : `Entra na fatura de ${due}.`;
+  }
+
   isValid(): boolean {
+    if (this.card === CONTA) return this.amount() > 0 && !!this.contaMonth;
     return this.amount() > 0 && !!this.desc.trim() && !!this.card && !!this.date;
   }
 
   async submit(): Promise<void> {
     if (!this.isValid() || this.saving) return;
     this.saving = true;
-    const ok = await this.data.addTransaction({
+    const ok = this.card === CONTA
+      ? await this.data.addExpenses({
+          desc: this.desc.trim() || labelConta(this.contaCat),
+          amount: this.amount(),
+          category: this.contaCat,
+          month: this.contaMonth,
+          repeat: Number(this.contaRepeat) || 1,
+        })
+      : await this.data.addTransaction({
       amount: this.amount(),
       desc: this.desc.trim(),
       category: '',
@@ -158,5 +223,6 @@ export class LancarComponent {
     this.amountStr = '';
     this.desc = '';
     this.installments = 1;
+    this.contaRepeat = 1;
   }
 }
