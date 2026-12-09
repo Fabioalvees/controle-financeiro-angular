@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../../services/data.service';
-import { addMonths, fmtBRL, splitAmount, todayISO } from '../../models';
+import { addMonths, fmtBRL, monthLabel, splitAmount, todayISO } from '../../models';
 
 @Component({
   selector: 'app-lancar',
@@ -70,7 +70,7 @@ import { addMonths, fmtBRL, splitAmount, todayISO } from '../../models';
         </div>
       </div>
 
-      <p class="hint" *ngIf="parcels() > 1 && isValid()">{{ preview() }}</p>
+      <p class="hint" *ngIf="isValid()">{{ info() }}</p>
 
       <button class="submit" [disabled]="!isValid() || saving" (click)="submit()">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -133,6 +133,18 @@ export class LancarComponent {
     const fmtDate = (iso: string) => iso.split('-').reverse().join('/');
     const first = values[0] !== values[1] ? ` (1ª de ${fmtBRL(values[0])})` : '';
     return `${n}x de ${fmtBRL(values[1])}${first}, de ${fmtDate(this.date)} a ${fmtDate(addMonths(this.date, n - 1))}`;
+  }
+
+  // Explica onde o gasto vai cair: no saldo (Pix) ou em qual fatura.
+  info(): string {
+    if (this.card === 'Pix') {
+      return this.data.saldo() === null
+        ? 'Pix desconta do saldo da carteira. Defina o saldo na aba Carteira.'
+        : `Pix: desconta ${fmtBRL(this.amount())} do saldo da carteira.`;
+    }
+    const n = this.parcels();
+    const due = monthLabel(this.data.dueMonthFor(this.card, this.date));
+    return n > 1 ? `Primeira parcela na fatura de ${due}. ${this.preview()}` : `Entra na fatura de ${due}.`;
   }
 
   isValid(): boolean {
