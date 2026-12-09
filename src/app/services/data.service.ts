@@ -2,12 +2,38 @@ import { Injectable, computed, effect, signal } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import {
   Ajustes, Cartao, CategoriaConta, Categoria, Despesa, Entrada, Pagamento, TipoEntrada, Transacao, PIX,
-  addMonthKey, addMonths, currentMonth, dueMonthOf, splitAmount, todayISO,
+  addMonthKey, addMonths, currentMonth, dueMonthOf, isMissingColumnError, splitAmount, todayISO, uid,
 } from '../models';
 
-function mapTx(row: any): Transacao {
+// Linhas como vêm do Supabase. group_id/card_id só existem depois de rodar
+// supabase-melhorias.sql; por isso são opcionais e o app funciona sem eles.
+interface TxRow {
+  id: string; group_id?: string | null; card_id?: string | null;
+  description: string; amount: number | string; category: string; card: string;
+  installments: number; tx_date: string; created_at: string;
+}
+interface CategoryRow { id: string; name: string; budget: number | string }
+interface CardRow {
+  id: string; name: string; card_limit: number | string;
+  due_day: number | null; closing_day: number | null;
+}
+interface EntryRow {
+  id: string; description: string; amount: number | string; entry_date: string; kind: TipoEntrada;
+}
+interface ExpenseRow {
+  id: string; description: string; amount: number | string;
+  category: CategoriaConta; month: string; paid_at: string | null;
+}
+interface PaymentRow {
+  id: string; card_id?: string | null; card: string; month: string;
+  amount: number | string; paid_at: string;
+}
+
+function mapTx(row: TxRow): Transacao {
   return {
     id: row.id,
+    groupId: row.group_id ?? null,
+    cardId: row.card_id ?? null,
     desc: row.description,
     amount: Number(row.amount),
     category: row.category,
@@ -17,10 +43,10 @@ function mapTx(row: any): Transacao {
     createdAt: Date.parse(row.created_at),
   };
 }
-function mapCategory(row: any): Categoria & { id: string } {
+function mapCategory(row: CategoryRow): Categoria & { id: string } {
   return { id: row.id, name: row.name, budget: Number(row.budget) };
 }
-function mapCard(row: any): Cartao & { id: string } {
+function mapCard(row: CardRow): Cartao & { id: string } {
   return {
     id: row.id,
     name: row.name,
@@ -29,7 +55,7 @@ function mapCard(row: any): Cartao & { id: string } {
     closingDay: row.closing_day ?? null,
   };
 }
-function mapEntry(row: any): Entrada {
+function mapEntry(row: EntryRow): Entrada {
   return {
     id: row.id,
     desc: row.description,
@@ -38,7 +64,7 @@ function mapEntry(row: any): Entrada {
     kind: row.kind,
   };
 }
-function mapExpense(row: any): Despesa {
+function mapExpense(row: ExpenseRow): Despesa {
   return {
     id: row.id,
     desc: row.description,
@@ -48,9 +74,10 @@ function mapExpense(row: any): Despesa {
     paidAt: row.paid_at ?? null,
   };
 }
-function mapPayment(row: any): Pagamento {
+function mapPayment(row: PaymentRow): Pagamento {
   return {
     id: row.id,
+    cardId: row.card_id ?? null,
     card: row.card,
     month: row.month,
     amount: Number(row.amount),
@@ -88,6 +115,8 @@ export class DataService {
   readonly expenses = signal<Despesa[]>([]);
   readonly settings = signal<Ajustes>({ warnPct: 60, alertPct: 80 });
   readonly loading = signal(true);
+  // Último erro de sincronização, exibido na tela (antes ia só para o console).
+  readonly error = signal<string | null>(null);
 
   // ---- faturas ----
   // Mês em que a compra será cobrada. Pix não tem fatura.
@@ -257,45 +286,87 @@ export class DataService {
           this.payments.set([]);
           this.settings.set({ warnPct: 60, alertPct: 80 });
           this.expenses.set([]);
+          this.error.set(null);
+          this.loading.set(false);
         }
       },
       { allowSignalWrites: true }
     );
   }
 
+  clearError(): void {
+    this.error.set(null);
+  }
+
+  // Registra o erro para a tela mostrar e devolve false para quem chamou.
+  private fail(message: string, error?: unknown): false {
+    if (error) console.error(message, error);
+    this.error.set(message);
+    return false;
+  }
+
+  async retryLoad(): Promise<void> {
+    if (this.supabase.user()) await this.loadAll();
+  }
+
+  private cardIdFor(name: string): string | null {
+    if (name === PIX) return null;
+    return this.cards().find((c) => c.name === name)?.id ?? null;
+  }
+
   private async loadAll(): Promise<void> {
     this.loading.set(true);
-    const [txRes, catRes, cardRes, entryRes, payRes, setRes, expRes] = await Promise.all([
-      this.db.from('transactions').select('*').order('created_at', { ascending: false }),
-      this.db.from('categories').select('*').order('created_at', { ascending: true }),
-      this.db.from('cards').select('*').order('created_at', { ascending: true }),
-      this.db.from('wallet_entries').select('*').order('entry_date', { ascending: false }),
-      this.db.from('invoice_payments').select('*'),
-      this.db.from('settings').select('*').maybeSingle(),
-      this.db.from('monthly_expenses').select('*').order('created_at', { ascending: true }),
-    ]);
+    try {
+      const [txRes, catRes, cardRes, entryRes, payRes, setRes, expRes] = await Promise.all([
+        this.db.from('transactions').select('*').order('created_at', { ascending: false }),
+        this.db.from('categories').select('*').order('created_at', { ascending: true }),
+        this.db.from('cards').select('*').order('created_at', { ascending: true }),
+        this.db.from('wallet_entries').select('*').order('entry_date', { ascending: false }),
+        this.db.from('invoice_payments').select('*'),
+        this.db.from('settings').select('*').maybeSingle(),
+        this.db.from('monthly_expenses').select('*').order('created_at', { ascending: true }),
+      ]);
 
-    this.transactions.set((txRes.data ?? []).map(mapTx) as any);
-    this.categories.set((catRes.data ?? []).map(mapCategory) as any);
-    this.cards.set((cardRes.data ?? []).map(mapCard) as any);
-    this.entries.set((entryRes.data ?? []).map(mapEntry));
-    this.payments.set((payRes.data ?? []).map(mapPayment));
-    this.expenses.set((expRes.data ?? []).map(mapExpense));
-    if (setRes.data) {
-      this.settings.set({ warnPct: Number(setRes.data.warn_pct), alertPct: Number(setRes.data.alert_pct) });
-    }
-    if (entryRes.error || payRes.error || expRes.error) {
-      console.error('Tabelas da carteira não encontradas. Rode o arquivo supabase-carteira.sql no Supabase.', entryRes.error ?? payRes.error);
-    }
+      // Só substitui o que carregou: uma falha parcial não apaga o resto da tela.
+      if (!txRes.error) this.transactions.set((txRes.data ?? []).map((r) => mapTx(r as TxRow)));
+      if (!catRes.error) this.categories.set((catRes.data ?? []).map((r) => mapCategory(r as CategoryRow)));
+      if (!cardRes.error) this.cards.set((cardRes.data ?? []).map((r) => mapCard(r as CardRow)));
+      if (!entryRes.error) this.entries.set((entryRes.data ?? []).map((r) => mapEntry(r as EntryRow)));
+      if (!payRes.error) this.payments.set((payRes.data ?? []).map((r) => mapPayment(r as PaymentRow)));
+      if (!expRes.error) this.expenses.set((expRes.data ?? []).map((r) => mapExpense(r as ExpenseRow)));
+      if (setRes.data) {
+        this.settings.set({ warnPct: Number(setRes.data.warn_pct), alertPct: Number(setRes.data.alert_pct) });
+      }
 
-    this.loading.set(false);
+      const errors = [txRes, catRes, cardRes, entryRes, payRes, setRes, expRes]
+        .map((r) => r.error)
+        .filter(Boolean);
+      if (errors.length) {
+        const walletMissing = entryRes.error || payRes.error || expRes.error;
+        this.fail(
+          walletMissing
+            ? 'Não foi possível carregar todos os dados. Se as tabelas da carteira ainda não existem, rode o arquivo supabase-carteira.sql no Supabase.'
+            : 'Não foi possível carregar todos os dados. Verifique sua conexão e tente novamente.',
+          errors[0]
+        );
+      } else {
+        this.error.set(null);
+      }
+    } catch (error) {
+      this.fail('Não foi possível carregar seus dados. Verifique sua conexão e tente novamente.', error);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   // ---- transactions ----
   // Compra parcelada vira um lançamento por mês. tx.amount é o valor TOTAL da compra.
+  // Todas as parcelas compartilham o mesmo group_id (quando a migração já rodou).
   async addTransaction(tx: Omit<Transacao, 'id' | 'createdAt'>): Promise<boolean> {
-    const n = tx.card === PIX ? 1 : Math.max(1, Math.floor(tx.installments));
-    const rows = splitAmount(tx.amount, n).map((amount, i) => ({
+    const n = tx.card === PIX ? 1 : Math.min(48, Math.max(1, Math.floor(tx.installments) || 1));
+    const groupId = n > 1 ? (globalThis.crypto?.randomUUID?.() ?? uid()) : null;
+    const cardId = this.cardIdFor(tx.card);
+    const baseRows = splitAmount(tx.amount, n).map((amount, i) => ({
       user_id: this.uid,
       description: n > 1 ? `${tx.desc} (${i + 1}/${n})` : tx.desc,
       amount,
@@ -304,36 +375,63 @@ export class DataService {
       installments: n,
       tx_date: addMonths(tx.date, i),
     }));
-    // Um único insert: ou grava todas as parcelas, ou nenhuma.
-    const { data, error } = await this.db.from('transactions').insert(rows).select();
-    if (error || !data) {
-      console.error(error);
-      return false;
+    // Um único insert: ou grava todas as parcelas, ou nenhuma. Se as colunas
+    // novas ainda não existirem, tenta de novo sem elas em vez de falhar.
+    let result = await this.db
+      .from('transactions')
+      .insert(baseRows.map((r) => ({ ...r, group_id: groupId, card_id: cardId })))
+      .select();
+    if (result.error && isMissingColumnError(result.error)) {
+      result = await this.db.from('transactions').insert(baseRows).select();
     }
-    this.transactions.update((prev) => [...(data.map(mapTx) as any[]), ...prev]);
+    if (result.error || !result.data) {
+      return this.fail('Não foi possível salvar o lançamento. Tente novamente.', result.error);
+    }
+    this.error.set(null);
+    this.transactions.update((prev) => [...result.data.map((r) => mapTx(r as TxRow)), ...prev]);
     return true;
   }
 
-  async updateTransaction(tx: Transacao & { id: string }): Promise<void> {
-    const { error } = await this.db
-      .from('transactions')
-      .update({
-        description: tx.desc,
-        amount: tx.amount,
-        category: tx.category,
-        card: tx.card,
-        installments: tx.installments,
-        tx_date: tx.date,
-      })
-      .eq('id', tx.id);
-    if (error) return console.error(error);
-    this.transactions.update((prev) => prev.map((t) => (t.id === tx.id ? tx : t)));
+  async updateTransaction(tx: Transacao & { id: string }): Promise<boolean> {
+    const cardId = this.cardIdFor(tx.card);
+    const base = {
+      description: tx.desc,
+      amount: tx.amount,
+      category: tx.category,
+      card: tx.card,
+      installments: tx.installments,
+      tx_date: tx.date,
+    };
+    let result = await this.db.from('transactions').update({ ...base, card_id: cardId }).eq('id', tx.id);
+    if (result.error && isMissingColumnError(result.error)) {
+      result = await this.db.from('transactions').update(base).eq('id', tx.id);
+    }
+    if (result.error) return this.fail('Não foi possível salvar a alteração. Tente novamente.', result.error);
+    this.error.set(null);
+    this.transactions.update((prev) => prev.map((t) => (t.id === tx.id ? { ...tx, cardId } : t)));
+    return true;
   }
 
-  async deleteTransaction(id: string): Promise<void> {
+  async deleteTransaction(id: string): Promise<boolean> {
     const { error } = await this.db.from('transactions').delete().eq('id', id);
-    if (error) return console.error(error);
+    if (error) return this.fail('Não foi possível apagar o lançamento. Tente novamente.', error);
+    this.error.set(null);
     this.transactions.update((prev) => prev.filter((t) => t.id !== id));
+    return true;
+  }
+
+  // Apaga esta parcela e as seguintes da mesma compra (group_id).
+  async deleteInstallmentsFrom(tx: Transacao): Promise<boolean> {
+    if (!tx.groupId) return this.deleteTransaction(tx.id);
+    const { error } = await this.db
+      .from('transactions')
+      .delete()
+      .eq('group_id', tx.groupId)
+      .gte('tx_date', tx.date);
+    if (error) return this.fail('Não foi possível apagar as parcelas. Tente novamente.', error);
+    this.error.set(null);
+    this.transactions.update((prev) => prev.filter((t) => !(t.groupId === tx.groupId && t.date >= tx.date)));
+    return true;
   }
 
   // ---- carteira ----
@@ -343,11 +441,9 @@ export class DataService {
       .insert({ user_id: this.uid, description: desc.trim(), amount, entry_date: date, kind })
       .select()
       .single();
-    if (error || !data) {
-      console.error(error);
-      return false;
-    }
-    this.entries.update((prev) => [mapEntry(data), ...prev]);
+    if (error || !data) return this.fail('Não foi possível salvar a entrada. Tente novamente.', error);
+    this.error.set(null);
+    this.entries.update((prev) => [mapEntry(data as EntryRow), ...prev]);
     return true;
   }
 
@@ -356,18 +452,18 @@ export class DataService {
       .from('wallet_entries')
       .update({ amount: patch.amount, entry_date: patch.date })
       .eq('id', id);
-    if (error) {
-      console.error(error);
-      return false;
-    }
+    if (error) return this.fail('Não foi possível salvar a alteração. Tente novamente.', error);
+    this.error.set(null);
     this.entries.update((prev) => prev.map((e) => (e.id === id ? { ...e, amount: patch.amount, date: patch.date } : e)));
     return true;
   }
 
-  async deleteEntry(id: string): Promise<void> {
+  async deleteEntry(id: string): Promise<boolean> {
     const { error } = await this.db.from('wallet_entries').delete().eq('id', id);
-    if (error) return console.error(error);
+    if (error) return this.fail('Não foi possível apagar a entrada. Tente novamente.', error);
+    this.error.set(null);
     this.entries.update((prev) => prev.filter((e) => e.id !== id));
+    return true;
   }
 
   async setInitialBalance(amount: number, date: string): Promise<boolean> {
@@ -387,25 +483,31 @@ export class DataService {
   async payInvoice(card: string, month: string): Promise<boolean> {
     if (this.isPaid(card, month)) return true;
     const amount = this.invoiceTotal(card, month);
-    const { data, error } = await this.db
+    const base = { user_id: this.uid, card, month, amount, paid_at: todayISO() };
+    let result = await this.db
       .from('invoice_payments')
-      .insert({ user_id: this.uid, card, month, amount, paid_at: todayISO() })
+      .insert({ ...base, card_id: this.cardIdFor(card) })
       .select()
       .single();
-    if (error || !data) {
-      console.error(error);
-      return false;
+    if (result.error && isMissingColumnError(result.error)) {
+      result = await this.db.from('invoice_payments').insert(base).select().single();
     }
-    this.payments.update((prev) => [...prev, mapPayment(data)]);
+    if (result.error || !result.data) {
+      return this.fail('Não foi possível marcar a fatura como paga. Tente novamente.', result.error);
+    }
+    this.error.set(null);
+    this.payments.update((prev) => [...prev, mapPayment(result.data as PaymentRow)]);
     return true;
   }
 
-  async unpayInvoice(card: string, month: string): Promise<void> {
+  async unpayInvoice(card: string, month: string): Promise<boolean> {
     const p = this.paymentOf(card, month);
-    if (!p) return;
+    if (!p) return true;
     const { error } = await this.db.from('invoice_payments').delete().eq('id', p.id);
-    if (error) return console.error(error);
+    if (error) return this.fail('Não foi possível desfazer o pagamento. Tente novamente.', error);
+    this.error.set(null);
     this.payments.update((prev) => prev.filter((x) => x.id !== p.id));
+    return true;
   }
 
   // Cria a conta no mês escolhido e, se repeat > 1, nos meses seguintes (mesmo valor).
@@ -419,35 +521,35 @@ export class DataService {
       month: addMonthKey(e.month, i),
     }));
     const { data, error } = await this.db.from('monthly_expenses').insert(rows).select();
-    if (error || !data) {
-      console.error(error);
-      return false;
-    }
-    this.expenses.update((prev) => [...prev, ...data.map(mapExpense)]);
+    if (error || !data) return this.fail('Não foi possível salvar a conta do mês. Tente novamente.', error);
+    this.error.set(null);
+    this.expenses.update((prev) => [...prev, ...data.map((r) => mapExpense(r as ExpenseRow))]);
     return true;
   }
 
-  async deleteExpense(id: string): Promise<void> {
+  async deleteExpense(id: string): Promise<boolean> {
     const { error } = await this.db.from('monthly_expenses').delete().eq('id', id);
-    if (error) return console.error(error);
+    if (error) return this.fail('Não foi possível apagar a conta. Tente novamente.', error);
+    this.error.set(null);
     this.expenses.update((prev) => prev.filter((e) => e.id !== id));
+    return true;
   }
 
-  async setExpensePaid(id: string, paid: boolean): Promise<void> {
+  async setExpensePaid(id: string, paid: boolean): Promise<boolean> {
     const paidAt = paid ? todayISO() : null;
     const { error } = await this.db.from('monthly_expenses').update({ paid_at: paidAt }).eq('id', id);
-    if (error) return console.error(error);
+    if (error) return this.fail('Não foi possível atualizar a conta. Tente novamente.', error);
+    this.error.set(null);
     this.expenses.update((prev) => prev.map((e) => (e.id === id ? { ...e, paidAt } : e)));
+    return true;
   }
 
   async saveSettings(a: Ajustes): Promise<boolean> {
     const { error } = await this.db
       .from('settings')
       .upsert({ user_id: this.uid, warn_pct: a.warnPct, alert_pct: a.alertPct }, { onConflict: 'user_id' });
-    if (error) {
-      console.error(error);
-      return false;
-    }
+    if (error) return this.fail('Não foi possível salvar os alertas. Tente novamente.', error);
+    this.error.set(null);
     this.settings.set(a);
     return true;
   }
@@ -487,9 +589,11 @@ export class DataService {
   }
 
   // ---- cards ----
-  async addCard(name: string, limit: number, dueDay: number | null, closingDay: number | null): Promise<void> {
-    if (!name.trim()) return;
-    if (this.cards().some((c) => c.name.toLowerCase() === name.trim().toLowerCase())) return;
+  async addCard(name: string, limit: number, dueDay: number | null, closingDay: number | null): Promise<boolean> {
+    if (!name.trim()) return false;
+    if (this.cards().some((c) => c.name.toLowerCase() === name.trim().toLowerCase())) {
+      return this.fail('Já existe um cartão com esse nome.');
+    }
     const { data, error } = await this.db
       .from('cards')
       .insert({
@@ -501,36 +605,46 @@ export class DataService {
       })
       .select()
       .single();
-    if (error || !data) return console.error(error);
-    this.cards.update((prev) => [...prev, mapCard(data) as any]);
+    if (error || !data) return this.fail('Não foi possível adicionar o cartão. Tente novamente.', error);
+    this.error.set(null);
+    this.cards.update((prev) => [...prev, mapCard(data as CardRow)]);
+    return true;
   }
 
-  async removeCard(name: string): Promise<void> {
+  async removeCard(name: string): Promise<boolean> {
     const card = this.cards().find((c) => c.name === name);
-    if (!card) return;
-    const { error } = await this.db.from('cards').delete().eq('id', (card as any).id);
-    if (error) return console.error(error);
+    if (!card) return false;
+    const { error } = await this.db.from('cards').delete().eq('id', card.id);
+    if (error) return this.fail('Não foi possível remover o cartão. Tente novamente.', error);
+    this.error.set(null);
     this.cards.update((prev) => prev.filter((c) => c.name !== name));
+    return true;
   }
 
-  async updateCardLimit(name: string, limit: number): Promise<void> {
-    await this.patchCard(name, { card_limit: limit || 0 }, { limit: limit || 0 });
+  async updateCardLimit(name: string, limit: number): Promise<boolean> {
+    return this.patchCard(name, { card_limit: limit || 0 }, { limit: limit || 0 });
   }
 
-  async updateCardDueDay(name: string, dueDay: number | null): Promise<void> {
-    await this.patchCard(name, { due_day: dueDay }, { dueDay });
+  async updateCardDueDay(name: string, dueDay: number | null): Promise<boolean> {
+    return this.patchCard(name, { due_day: dueDay }, { dueDay });
   }
 
-  async updateCardClosingDay(name: string, closingDay: number | null): Promise<void> {
-    await this.patchCard(name, { closing_day: closingDay }, { closingDay });
+  async updateCardClosingDay(name: string, closingDay: number | null): Promise<boolean> {
+    return this.patchCard(name, { closing_day: closingDay }, { closingDay });
   }
 
-  private async patchCard(name: string, dbPatch: any, localPatch: Partial<Cartao>): Promise<void> {
+  private async patchCard(
+    name: string,
+    dbPatch: Partial<{ card_limit: number; due_day: number | null; closing_day: number | null }>,
+    localPatch: Partial<Cartao>
+  ): Promise<boolean> {
     const card = this.cards().find((c) => c.name === name);
-    if (!card) return;
-    const { error } = await this.db.from('cards').update(dbPatch).eq('id', (card as any).id);
-    if (error) return console.error(error);
+    if (!card) return false;
+    const { error } = await this.db.from('cards').update(dbPatch).eq('id', card.id);
+    if (error) return this.fail('Não foi possível atualizar o cartão. Tente novamente.', error);
+    this.error.set(null);
     this.cards.update((prev) => prev.map((c) => (c.name === name ? { ...c, ...localPatch } : c)));
+    return true;
   }
 
   isCategoryInUse(name: string): boolean {

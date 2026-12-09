@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../../services/data.service';
-import { CATEGORIAS_CONTA, CONTA, CategoriaConta, addMonths, currentMonth, fmtBRL, labelConta, monthLabel, splitAmount, todayISO } from '../../models';
+import { CATEGORIAS_CONTA, CONTA, CategoriaConta, addMonths, currentMonth, fmtBRL, labelConta, monthLabel, parseBRL, splitAmount, todayISO } from '../../models';
 
 @Component({
   selector: 'app-lancar',
@@ -159,7 +159,7 @@ export class LancarComponent {
   constructor(public data: DataService) {}
 
   private amount(): number {
-    return Number(this.amountStr.replace(',', '.'));
+    return parseBRL(this.amountStr);
   }
 
   parcels(): number {
@@ -216,10 +216,7 @@ export class LancarComponent {
       date: this.date,
     });
     this.saving = false;
-    if (!ok) {
-      alert('Não foi possível salvar. Tente de novo.');
-      return;
-    }
+    if (!ok) return; // o erro aparece no aviso no topo da tela
     this.amountStr = '';
     this.desc = '';
     this.installments = 1;
