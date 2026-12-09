@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NavComponent } from './components/nav/nav.component';
 import { LancarComponent } from './components/lancar/lancar.component';
+import { CarteiraComponent } from './components/carteira/carteira.component';
 import { ResumoComponent } from './components/resumo/resumo.component';
 import { CategoriasComponent } from './components/categorias/categorias.component';
 import { LancamentosComponent } from './components/lancamentos/lancamentos.component';
@@ -18,6 +19,7 @@ import { TabId } from './models';
     NavComponent,
     LancarComponent,
     ResumoComponent,
+    CarteiraComponent,
     CategoriasComponent,
     LancamentosComponent,
     LoginComponent,
@@ -50,6 +52,7 @@ import { TabId } from './models';
 
           <app-lancar *ngIf="tab() === 'lancar'"></app-lancar>
           <app-resumo *ngIf="tab() === 'resumo'"></app-resumo>
+          <app-carteira *ngIf="tab() === 'carteira'"></app-carteira>
           <app-categorias *ngIf="tab() === 'categorias'"></app-categorias>
           <app-lancamentos *ngIf="tab() === 'lancamentos'"></app-lancamentos>
         </div>

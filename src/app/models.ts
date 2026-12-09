@@ -7,6 +7,7 @@ export interface Cartao {
   name: string;
   limit: number;
   dueDay: number | null; // dia de vencimento da fatura
+  closingDay: number | null; // dia em que a fatura fecha
 }
 
 export interface Transacao {
@@ -20,15 +21,57 @@ export interface Transacao {
   createdAt: number;
 }
 
-export interface Renda {
+export type TipoEntrada = 'salario' | 'entrada' | 'saldo_inicial';
+
+// Dinheiro que entra na carteira (salário, outras entradas e o saldo inicial).
+export interface Entrada {
   id: string;
   desc: string;
   amount: number;
   date: string;
-  createdAt: number;
+  kind: TipoEntrada;
 }
 
-export type TabId = 'lancar' | 'resumo' | 'categorias' | 'lancamentos';
+// Fatura de cartão marcada como paga. month = mês de vencimento (yyyy-mm).
+export interface Pagamento {
+  id: string;
+  card: string;
+  month: string;
+  amount: number;
+  paidAt: string;
+}
+
+export type CategoriaConta = 'agua' | 'luz' | 'investimentos' | 'outras';
+
+export const CONTA = 'Conta do mês';
+
+export const CATEGORIAS_CONTA: { id: CategoriaConta; label: string }[] = [
+  { id: 'agua', label: 'Água' },
+  { id: 'luz', label: 'Luz' },
+  { id: 'investimentos', label: 'Investimentos' },
+  { id: 'outras', label: 'Outra' },
+];
+
+export function labelConta(id: CategoriaConta): string {
+  return CATEGORIAS_CONTA.find((c) => c.id === id)?.label ?? 'Outra';
+}
+
+// Despesa fixa paga no fim do mês junto com as faturas (água, luz, investimentos...).
+export interface Despesa {
+  id: string;
+  desc: string;
+  amount: number;
+  category: CategoriaConta;
+  month: string; // yyyy-mm
+  paidAt: string | null;
+}
+
+export interface Ajustes {
+  warnPct: number;
+  alertPct: number;
+}
+
+export type TabId = 'lancar' | 'resumo' | 'carteira' | 'categorias' | 'lancamentos';
 
 export const PIX = 'Pix';
 
@@ -50,8 +93,39 @@ export function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
+// Data de hoje no horário local (toISOString usaria UTC e viraria o dia às 21h no Brasil).
 export function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// ---- meses no formato yyyy-mm ----
+export function currentMonth(): string {
+  return todayISO().slice(0, 7);
+}
+
+export function addMonthKey(key: string, n: number): string {
+  const [y, m] = key.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function monthLabel(key: string): string {
+  return new Date(key + '-01T00:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+}
+
+// Fatura (pelo mês em que fecha) em que cai uma compra. Sem dia de fechamento, vale o mês da compra.
+export function closingMonthOf(closingDay: number | null, iso: string): string {
+  const month = iso.slice(0, 7);
+  if (!closingDay) return month;
+  return Number(iso.slice(8, 10)) > closingDay ? addMonthKey(month, 1) : month;
+}
+
+// Mês em que a fatura vence. Se o vencimento é antes ou no dia do fechamento, vence no mês seguinte.
+export function dueMonthOf(card: { closingDay: number | null; dueDay: number | null } | undefined, iso: string): string {
+  const closing = closingMonthOf(card?.closingDay ?? null, iso);
+  if (card?.closingDay && card.dueDay && card.dueDay <= card.closingDay) return addMonthKey(closing, 1);
+  return closing;
 }
 // Soma meses a uma data yyyy-mm-dd. Se o dia não existir no mês (ex: 31/02), usa o último dia.
 export function addMonths(iso: string, months: number): string {
