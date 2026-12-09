@@ -4,6 +4,7 @@ export interface Categoria {
 }
 
 export interface Cartao {
+  id?: string;
   name: string;
   limit: number;
   dueDay: number | null; // dia de vencimento da fatura
@@ -12,6 +13,8 @@ export interface Cartao {
 
 export interface Transacao {
   id: string;
+  groupId?: string | null; // agrupa as parcelas de uma mesma compra
+  cardId?: string | null; // referência estável ao cartão (o nome fica para exibição/histórico)
   desc: string;
   amount: number;
   category: string;
@@ -35,6 +38,7 @@ export interface Entrada {
 // Fatura de cartão marcada como paga. month = mês de vencimento (yyyy-mm).
 export interface Pagamento {
   id: string;
+  cardId?: string | null;
   card: string;
   month: string;
   amount: number;
@@ -83,6 +87,29 @@ export const CAT_COLORS = [
 export function colorFor(name: string, list: { name: string }[]): string {
   const i = Math.max(0, list.findIndex((c) => c.name === name));
   return CAT_COLORS[i % CAT_COLORS.length];
+}
+
+// Aceita os formatos que o usuário digita no Brasil: "1.234,56", "1234,56",
+// "1234.56", "1.234" (milhar) e "R$ 1.234,56". Entrada inválida/vazia vira 0,
+// e as validações de valor > 0 das telas cuidam de barrar o salvamento.
+export function parseBRL(value: string | number | null | undefined): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const raw = String(value ?? '').trim().replace(/R\$/gi, '').replace(/\s+/g, '');
+  if (!raw) return 0;
+  const sign = raw.startsWith('-') ? -1 : 1;
+  const body = raw.replace(/^[+-]/, '');
+  let normalized: string;
+  if (body.includes(',')) {
+    if ((body.match(/,/g) ?? []).length !== 1) return 0;
+    normalized = body.replace(/\./g, '').replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(body)) {
+    normalized = body.replace(/\./g, '');
+  } else {
+    normalized = body;
+  }
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return 0;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? sign * parsed : 0;
 }
 
 export function fmtBRL(n: number): string {
@@ -139,4 +166,12 @@ export function splitAmount(total: number, parts: number): number[] {
   const cents = Math.round(total * 100);
   const base = Math.floor(cents / parts);
   return Array.from({ length: parts }, (_, i) => (i === 0 ? cents - base * (parts - 1) : base) / 100);
+}
+
+// Erro típico do PostgREST quando uma coluna da migração
+// supabase-melhorias.sql ainda não existe no banco.
+export function isMissingColumnError(error: unknown): boolean {
+  const e = error as { code?: string; message?: string } | null;
+  const msg = e?.message ?? '';
+  return e?.code === 'PGRST204' || (/group_id|card_id/.test(msg) && /column|schema cache/i.test(msg));
 }

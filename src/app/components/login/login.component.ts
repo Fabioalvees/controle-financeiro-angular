@@ -17,25 +17,30 @@ import { SupabaseService } from '../../services/supabase.service';
           </svg>
           <span>Controle de Contas</span>
         </div>
-        <h1 class="title">{{ mode() === 'signin' ? 'Entrar' : 'Criar conta' }}</h1>
+        <h1 class="title">{{ supabase.passwordRecovery() ? 'Nova senha' : mode() === 'signin' ? 'Entrar' : 'Criar conta' }}</h1>
 
         <div class="stack">
-          <div>
-            <label class="label">E-mail</label>
-            <input class="line-input" type="email" [(ngModel)]="email" placeholder="voce@email.com" />
+          <div *ngIf="!supabase.passwordRecovery()">
+            <label class="label" for="login-email">E-mail</label>
+            <input id="login-email" class="line-input" type="email" autocomplete="email" [(ngModel)]="email" placeholder="voce@email.com" />
           </div>
           <div>
-            <label class="label">Senha</label>
-            <input class="line-input" type="password" [(ngModel)]="password" placeholder="mín. 6 caracteres" />
+            <label class="label" for="login-password">{{ supabase.passwordRecovery() ? 'Nova senha' : 'Senha' }}</label>
+            <input id="login-password" class="line-input" type="password" [autocomplete]="mode() === 'signin' && !supabase.passwordRecovery() ? 'current-password' : 'new-password'" [(ngModel)]="password" placeholder="mín. 6 caracteres" />
           </div>
 
-          <p class="error" *ngIf="supabase.authError()">{{ supabase.authError() }}</p>
+          <p class="error" *ngIf="supabase.authError()" role="alert">{{ supabase.authError() }}</p>
+          <p class="message" *ngIf="supabase.authMessage()">{{ supabase.authMessage() }}</p>
 
           <button class="submit" [disabled]="busy()" (click)="submit()">
-            {{ busy() ? 'Aguarde…' : (mode() === 'signin' ? 'Entrar' : 'Criar conta') }}
+            {{ busy() ? 'Aguarde…' : supabase.passwordRecovery() ? 'Salvar nova senha' : (mode() === 'signin' ? 'Entrar' : 'Criar conta') }}
           </button>
 
-          <button class="switch" (click)="toggleMode()">
+          <button class="switch" *ngIf="mode() === 'signin' && !supabase.passwordRecovery()" [disabled]="busy()" (click)="forgotPassword()">
+            Esqueci minha senha
+          </button>
+
+          <button class="switch" *ngIf="!supabase.passwordRecovery()" (click)="toggleMode()">
             {{ mode() === 'signin' ? 'Ainda não tem conta? Criar uma' : 'Já tem conta? Entrar' }}
           </button>
         </div>
@@ -51,6 +56,7 @@ import { SupabaseService } from '../../services/supabase.service';
     .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
     .line-input { width: 100%; background: transparent; border: none; border-bottom: 1px solid var(--rule); outline: none; margin-top: 4px; padding-bottom: 4px; font-size: 16px; color: var(--ink); }
     .error { color: var(--stamp); font-size: 13px; margin: 0; }
+    .message { color: var(--good); font-size: 13px; margin: 0; line-height: 1.4; }
     .submit { width: 100%; padding: 12px; border-radius: 10px; font-weight: 600; background: var(--stamp); color: var(--paper-raised); }
     .submit:disabled { opacity: .6; }
     .switch { font-size: 13px; color: var(--ink-soft); text-decoration: underline; text-align: center; }
@@ -67,10 +73,38 @@ export class LoginComponent {
   toggleMode(): void {
     this.mode.set(this.mode() === 'signin' ? 'signup' : 'signin');
     this.supabase.authError.set(null);
+    this.supabase.authMessage.set(null);
+  }
+
+  async forgotPassword(): Promise<void> {
+    if (!this.email.trim()) {
+      this.supabase.authError.set('Informe seu e-mail para receber o link de redefinição.');
+      return;
+    }
+    this.busy.set(true);
+    await this.supabase.resetPassword(this.email.trim());
+    this.busy.set(false);
   }
 
   async submit(): Promise<void> {
-    if (!this.email.trim() || !this.password.trim()) return;
+    if (this.supabase.passwordRecovery()) {
+      if (this.password.length < 6) {
+        this.supabase.authError.set('A senha precisa ter pelo menos 6 caracteres.');
+        return;
+      }
+      this.busy.set(true);
+      if (await this.supabase.updatePassword(this.password)) this.password = '';
+      this.busy.set(false);
+      return;
+    }
+    if (!this.email.trim() || !this.password) {
+      this.supabase.authError.set('Informe e-mail e senha.');
+      return;
+    }
+    if (this.mode() === 'signup' && this.password.length < 6) {
+      this.supabase.authError.set('A senha precisa ter pelo menos 6 caracteres.');
+      return;
+    }
     this.busy.set(true);
     if (this.mode() === 'signin') {
       await this.supabase.signIn(this.email.trim(), this.password);

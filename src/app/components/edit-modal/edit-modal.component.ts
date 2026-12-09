@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Transacao, Cartao } from '../../models';
+import { Transacao, Cartao, parseBRL } from '../../models';
 
 @Component({
   selector: 'app-edit-modal',
@@ -12,13 +12,15 @@ import { Transacao, Cartao } from '../../models';
       <div class="sheet" (click)="$event.stopPropagation()">
         <div class="header">
           <span class="title">Editar lançamento</span>
-          <button (click)="close.emit()">
+          <button (click)="close.emit()" aria-label="Fechar">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--ink-soft)" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
         <div class="stack">
-          <input class="line-input" [(ngModel)]="form.desc" />
-          <input class="amount-input" inputmode="decimal" [ngModel]="form.amount" (ngModelChange)="form.amount = toNum($event)" />
+          <label class="field-label" for="edit-desc">Descrição</label>
+          <input id="edit-desc" class="line-input" [(ngModel)]="form.desc" />
+          <label class="field-label" for="edit-amount">Valor</label>
+          <input id="edit-amount" class="amount-input" inputmode="decimal" [ngModel]="form.amount" (ngModelChange)="form.amount = toNum($event)" />
           <div class="chips">
             <button
               class="chip"
@@ -36,10 +38,14 @@ import { Transacao, Cartao } from '../../models';
               (click)="form.card = c.name"
             >{{ c.name }}</button>
           </div>
-          <button class="save-btn" (click)="save.emit(form)">
+          <button class="save-btn" [disabled]="!isValid()" (click)="save.emit(form)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
             Salvar
           </button>
+          <ng-container *ngIf="form.groupId && form.installments > 1">
+            <button class="danger-btn" (click)="deleteOne.emit(form)">Apagar só esta parcela</button>
+            <button class="danger-btn" (click)="deleteRemaining.emit(form)">Apagar esta e as próximas parcelas</button>
+          </ng-container>
         </div>
       </div>
     </div>
@@ -55,6 +61,9 @@ import { Transacao, Cartao } from '../../models';
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip { padding: 6px 12px; border-radius: 999px; font-size: 14px; border: 1px solid var(--rule); background: transparent; }
     .save-btn { width: 100%; padding: 12px; border-radius: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--good); color: var(--paper-raised); }
+    .save-btn:disabled { background: var(--rule); color: var(--ink-soft); cursor: not-allowed; }
+    .field-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin-bottom: -8px; }
+    .danger-btn { width: 100%; padding: 10px; border-radius: 10px; font-weight: 600; border: 1px solid var(--stamp); color: var(--stamp); background: transparent; }
   `],
 })
 export class EditModalComponent {
@@ -64,10 +73,16 @@ export class EditModalComponent {
   @Input() cards: Cartao[] = [];
   @Output() close = new EventEmitter<void>();
   @Output() save = new EventEmitter<Transacao>();
+  @Output() deleteOne = new EventEmitter<Transacao>();
+  @Output() deleteRemaining = new EventEmitter<Transacao>();
 
   form!: Transacao;
 
+  isValid(): boolean {
+    return !!this.form?.desc.trim() && this.form.amount > 0;
+  }
+
   toNum(v: string): number {
-    return Number(String(v).replace(',', '.')) || 0;
+    return parseBRL(v);
   }
 }

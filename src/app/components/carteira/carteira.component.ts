@@ -2,7 +2,7 @@ import { Component, effect, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService, Movimento } from '../../services/data.service';
-import { addMonthKey, currentMonth, fmtBRL, monthLabel, todayISO } from '../../models';
+import { addMonthKey, currentMonth, fmtBRL, monthLabel, parseBRL, todayISO } from '../../models';
 
 @Component({
   selector: 'app-carteira',
@@ -187,14 +187,8 @@ export class CarteiraComponent {
   abs = (n: number) => Math.abs(n);
   fmtDate = (iso: string) => iso.split('-').reverse().join('/');
 
-  private num(v: string): number {
-    return Number(String(v).replace(/\./g, '').replace(',', '.')) || 0;
-  }
-
-  // Aceita "1.234,56" e "1234.56".
   private parse(v: string): number {
-    const t = String(v).trim();
-    return /,/.test(t) ? this.num(t) : Number(t) || 0;
+    return parseBRL(v);
   }
 
   private fillSalary(m: string): void {
@@ -221,8 +215,7 @@ export class CarteiraComponent {
   async saveInitial(): Promise<void> {
     const v = this.parse(this.initStr);
     if (!this.initStr.trim() || !this.initDate) return alert('Informe o saldo e a data.');
-    if (!(await this.data.setInitialBalance(v, this.initDate))) alert('Não foi possível salvar. Rodou o arquivo supabase-carteira.sql no Supabase?');
-    else this.initStr = '';
+    if (await this.data.setInitialBalance(v, this.initDate)) this.initStr = '';
   }
 
   async fixBalance(): Promise<void> {
@@ -231,15 +224,14 @@ export class CarteiraComponent {
     const current = this.data.saldo() ?? 0;
     const initial = this.data.entries().find((e) => e.kind === 'saldo_inicial')!;
     const ok = await this.data.updateEntry(initial.id, { amount: initial.amount + (target - current), date: initial.date });
-    if (!ok) alert('Não foi possível corrigir.');
-    else this.fixStr = '';
+    if (ok) this.fixStr = '';
   }
 
   async saveSalary(): Promise<void> {
     const v = this.parse(this.salStr);
     if (!(v > 0) || !this.salDate) return alert('Informe o valor e a data de recebimento.');
     if (!this.salDate.startsWith(this.salMonth())) return alert('A data de recebimento precisa estar no mês escolhido.');
-    if (!(await this.data.saveSalary(this.salMonth(), v, this.salDate))) alert('Não foi possível salvar. Rodou o arquivo supabase-carteira.sql no Supabase?');
+    await this.data.saveSalary(this.salMonth(), v, this.salDate);
   }
 
   async saveEntry(): Promise<void> {
@@ -248,14 +240,14 @@ export class CarteiraComponent {
     if (await this.data.addEntry(this.entryDesc, v, this.entryDate)) {
       this.entryDesc = '';
       this.entryStr = '';
-    } else alert('Não foi possível salvar.');
+    }
   }
 
   async saveSettings(): Promise<void> {
     const warn = Math.floor(Number(this.warnStr));
     const alertPct = Math.floor(Number(this.alertStr));
     if (!(warn >= 1 && alertPct <= 100 && warn < alertPct)) return alert('Use valores entre 1 e 100, com o amarelo menor que o vermelho.');
-    if (!(await this.data.saveSettings({ warnPct: warn, alertPct }))) alert('Não foi possível salvar. Rodou o arquivo supabase-carteira.sql no Supabase?');
+    await this.data.saveSettings({ warnPct: warn, alertPct });
   }
 
   canDelete(m: Movimento): boolean {

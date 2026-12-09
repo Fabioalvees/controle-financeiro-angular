@@ -26,9 +26,9 @@ import { TabId } from './models';
   ],
   template: `
     <ng-container *ngIf="supabase.authReady(); else splash">
-      <app-login *ngIf="!supabase.user()"></app-login>
+      <app-login *ngIf="!supabase.user() || supabase.passwordRecovery()"></app-login>
 
-      <div class="page" *ngIf="supabase.user()">
+      <div class="page" *ngIf="supabase.user() && !supabase.passwordRecovery()">
         <div class="container">
           <header class="header">
             <div class="header-top">
@@ -49,6 +49,14 @@ import { TabId } from './models';
           </header>
 
           <p class="syncing" *ngIf="data.loading()">Sincronizando…</p>
+
+          <div class="error-banner" *ngIf="data.error() as message" role="alert">
+            <span>{{ message }}</span>
+            <span class="error-actions">
+              <button (click)="data.retryLoad()">Tentar novamente</button>
+              <button (click)="data.clearError()" aria-label="Fechar aviso">Fechar</button>
+            </span>
+          </div>
 
           <app-lancar *ngIf="tab() === 'lancar'"></app-lancar>
           <app-resumo *ngIf="tab() === 'resumo'"></app-resumo>
@@ -87,6 +95,13 @@ import { TabId } from './models';
       margin: 4px 0 0; text-transform: capitalize;
     }
     .syncing { font-size: 12px; color: var(--ink-soft); margin: 0 0 12px; }
+    .error-banner {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      border: 1px solid var(--stamp); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px;
+      color: var(--stamp); background: var(--paper-raised); font-size: 13px; line-height: 1.4;
+    }
+    .error-actions { display: flex; gap: 12px; flex-shrink: 0; }
+    .error-actions button { color: var(--stamp); font-weight: 700; text-decoration: underline; }
     .splash { min-height: 100vh; display: flex; align-items: center; justify-content: center; color: var(--ink-soft); font-size: 14px; }
   `],
 })

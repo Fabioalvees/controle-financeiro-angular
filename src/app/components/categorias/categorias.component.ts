@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../../services/data.service';
+import { parseBRL } from '../../models';
 
 @Component({
   selector: 'app-categorias',
@@ -83,16 +84,17 @@ export class CategoriasComponent {
   constructor(public data: DataService) {}
 
   toNum(v: string): number {
-    return Number(String(v).replace(',', '.')) || 0;
+    return parseBRL(v);
   }
   toIntOrNull(v: string): number | null {
     const n = parseInt(String(v), 10);
     return Number.isFinite(n) && n >= 1 && n <= 31 ? n : null;
   }
 
-  addCard(): void {
+  async addCard(): Promise<void> {
     if (!this.newCard.trim()) return;
-    this.data.addCard(this.newCard, this.toNum(this.newCardLimit), this.toIntOrNull(this.newCardDueDay), this.toIntOrNull(this.newCardClosingDay));
+    const ok = await this.data.addCard(this.newCard, this.toNum(this.newCardLimit), this.toIntOrNull(this.newCardDueDay), this.toIntOrNull(this.newCardClosingDay));
+    if (!ok) return;
     this.newCard = '';
     this.newCardLimit = '';
     this.newCardDueDay = '';
@@ -100,7 +102,8 @@ export class CategoriasComponent {
   }
 
   removeCard(name: string): void {
-    if (this.data.isCardInUse(name) && !confirm(`"${name}" tem lançamentos. Remover mesmo assim?`)) return;
+    const aviso = this.data.isCardInUse(name) ? ' Ele tem lançamentos, que ficam no histórico.' : '';
+    if (!confirm(`Remover o cartão "${name}"?${aviso}`)) return;
     this.data.removeCard(name);
   }
 }

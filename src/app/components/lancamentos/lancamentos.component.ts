@@ -43,10 +43,10 @@ import { EditModalComponent } from '../edit-modal/edit-modal.component';
             </div>
           </div>
           <div class="tx-amount mono">{{ fmtBRL(t.amount) }}</div>
-          <button class="icon-btn" (click)="editing.set(t)">
+          <button class="icon-btn" (click)="editing.set(t)" aria-label="Editar lançamento">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
           </button>
-          <button class="icon-btn" (click)="data.deleteTransaction(t.id)">
+          <button class="icon-btn" (click)="remove(t)" aria-label="Apagar lançamento">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>
           </button>
         </div>
@@ -59,6 +59,8 @@ import { EditModalComponent } from '../edit-modal/edit-modal.component';
       [cards]="data.cards()"
       (close)="editing.set(null)"
       (save)="onSave($event)"
+      (deleteOne)="remove($event)"
+      (deleteRemaining)="removeRemaining($event)"
     ></app-edit-modal>
   `,
   styles: [`
@@ -116,8 +118,18 @@ export class LancamentosComponent {
     return new Date(iso + 'T00:00:00').toLocaleDateString('pt-BR');
   }
 
-  onSave(tx: Transacao): void {
-    this.data.updateTransaction(tx);
-    this.editing.set(null);
+  async onSave(tx: Transacao): Promise<void> {
+    if (await this.data.updateTransaction(tx)) this.editing.set(null);
+  }
+
+  async remove(tx: Transacao): Promise<void> {
+    const extra = tx.groupId && tx.installments > 1 ? ' Só esta parcela será apagada.' : '';
+    if (!confirm(`Apagar "${tx.desc}" de ${fmtBRL(tx.amount)}?${extra}`)) return;
+    if (await this.data.deleteTransaction(tx.id)) this.editing.set(null);
+  }
+
+  async removeRemaining(tx: Transacao): Promise<void> {
+    if (!confirm(`Apagar esta e as próximas parcelas de "${tx.desc}"? As parcelas anteriores ficam.`)) return;
+    if (await this.data.deleteInstallmentsFrom(tx)) this.editing.set(null);
   }
 }
